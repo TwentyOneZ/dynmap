@@ -136,4 +136,10 @@ public interface MapIterator extends MapDataContext {
      * Get chunk status
      */
     default String getChunkStatus() { return null; }
+    /**
+     * Get raw value of tracked chunk persistent data key (e.g. ChunkBukkitValues entry) for current chunk
+     * @param key - namespaced key
+     * @return value as string, or null if not present/not tracked
+     */
+    default String getChunkPDCValue(String key) { return null; }
 }

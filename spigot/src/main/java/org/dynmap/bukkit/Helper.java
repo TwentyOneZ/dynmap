@@ -40,6 +40,9 @@ public class Helper {
                 Log.info("Loading Glowstone support");
                 BukkitVersionHelper.helper = loadVersionHelper("org.dynmap.bukkit.helper.BukkitVersionHelperGlowstone");
             }
+            else if (v.contains("(MC: 26.3)") || v.contains("(MC: 26.2)")) {
+                BukkitVersionHelper.helper = loadVersionHelper("org.dynmap.bukkit.helper.v262.BukkitVersionHelperSpigot262");
+            }
             else if (v.contains("(MC: 26.1.2)") || v.contains("(MC: 26.1.")) {
                 BukkitVersionHelper.helper = loadVersionHelper("org.dynmap.bukkit.helper.v261_2.BukkitVersionHelperSpigot261_2");
             }

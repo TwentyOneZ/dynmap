@@ -15,8 +15,10 @@ public class GenericChunk {
 	public final int dataVersion;	// Version of chunk data loaded
 	public final String chunkStatus;	// Chunk status of loaded chunk
 	public final boolean isEmpty;	// All sections are empty
+	public final java.util.Map<String, String> pdcValues;	// Tracked persistent data values (ChunkBukkitValues), or null
 	
-	private GenericChunk(int cx, int cz, int cy_min, GenericChunkSection[] sections, long inhabTicks, int dataversion, String chunkstatus) {
+	private GenericChunk(int cx, int cz, int cy_min, GenericChunkSection[] sections, long inhabTicks, int dataversion, String chunkstatus, java.util.Map<String, String> pdcvalues) {
+		this.pdcValues = pdcvalues;
 		this.cx = cx;
 		this.cz = cz;
 		this.inhabitedTicks = inhabTicks;
@@ -88,6 +90,7 @@ public class GenericChunk {
     	long inhabTicks;
     	String chunkstatus;
     	int dataversion;
+    	java.util.Map<String, String> pdcvalues;
     	
     	public Builder(int world_ymin, int world_ymax) {
     		reset(world_ymin, world_ymax);
@@ -97,6 +100,7 @@ public class GenericChunk {
     		y_min = world_ymin >> 4;
     		dataversion = 0;
     		chunkstatus = null;
+    		pdcvalues = null;
     		int y_max = (world_ymax + 15) >> 4;	// Round up
     		sections = new GenericChunkSection[y_max - y_min + 1];	// Range for all potential sections
     	}
@@ -227,9 +231,14 @@ public class GenericChunk {
     		this.dataversion = dataver;
     		return this;
     	}
+    	// Set tracked persistent data values
+    	public Builder pdcValues(java.util.Map<String, String> vals) {
+    		this.pdcvalues = vals;
+    		return this;
+    	}
     	// Build chunk
     	public GenericChunk build() {
-    		return new GenericChunk(x, z, y_min, sections, inhabTicks, dataversion, chunkstatus);
+    		return new GenericChunk(x, z, y_min, sections, inhabTicks, dataversion, chunkstatus, pdcvalues);
     	}
     }
 }

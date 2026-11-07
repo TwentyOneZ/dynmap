@@ -558,6 +558,11 @@ public abstract class GenericMapChunkCache extends MapChunkCache {
 		public String getChunkStatus() {
 			return (snap != null) ? snap.chunkStatus : null;
 		}
+
+		@Override
+		public String getChunkPDCValue(String key) {
+			return ((snap != null) && (snap.pdcValues != null)) ? snap.pdcValues.get(key) : null;
+		}
 	}
 
 	public int getGrassColor(BiomeMap bm, int[] colormap, int x, int z) {
@@ -1194,6 +1199,73 @@ public abstract class GenericMapChunkCache extends MapChunkCache {
 	}
 
 	private static final String litStates[] = { "light", "spawn", "heightmaps", "full" };
+
+	// Persistent data (ChunkBukkitValues) keys requested by shaders - only these are kept with chunk snapshots
+	private static final java.util.Set<String> trackedPDCKeys = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
+	 * Request that the given chunk persistent data key (e.g. "denizen:flag_chunk_flux") be retained when chunks are read
+	 * @param key - namespaced key
+	 */
+	public static void addTrackedPDCKey(String key) {
+		trackedPDCKeys.add(key);
+	}
+
+	private static java.util.Map<String, String> readTrackedPDCValues(GenericNBTCompound nbt) {
+		if (trackedPDCKeys.isEmpty() || !nbt.contains("ChunkBukkitValues", GenericNBTCompound.TAG_COMPOUND)) {
+			return null;
+		}
+		GenericNBTCompound pdc = nbt.getCompound("ChunkBukkitValues");
+		java.util.Map<String, String> rslt = null;
+		for (String key : trackedPDCKeys) {
+			String val = null;
+			if (pdc.contains(key, GenericNBTCompound.TAG_BYTE_ARRAY)) {	// Denizen flags are stored as UTF-8 byte arrays
+				val = new String(pdc.getByteArray(key), java.nio.charset.StandardCharsets.UTF_8);
+			}
+			else if (pdc.contains(key)) {
+				val = pdc.getAsString(key);
+			}
+			if (val != null) {
+				if (rslt == null) rslt = new java.util.HashMap<String, String>();
+				rslt.put(key, val);
+			}
+		}
+		return rslt;
+	}
+
+	/**
+	 * Resolve a block state palette entry. Supports the classic compound form
+	 * ({Name:..., Properties:{...}}) and the MC 26.3+ form, where an entry is either
+	 * a plain string ("minecraft:stone") or a compound {id:..., properties:{...}}.
+	 */
+	private static DynmapBlockState resolvePaletteEntry(GenericNBTList plist, int pi) {
+		GenericNBTCompound tc = plist.getCompound(pi);
+		String pname = tc.getString("Name");
+		String propKey = "Properties";
+		if ((pname == null) || pname.isEmpty()) {
+			pname = tc.getString("id");
+			propKey = "properties";
+		}
+		if ((pname == null) || pname.isEmpty()) {
+			pname = plist.getString(pi);	// Plain string entry
+		}
+		DynmapBlockState bs = null;
+		if ((pname != null) && !pname.isEmpty()) {
+			if (tc.contains(propKey)) {
+				StringBuilder statestr = new StringBuilder();
+				GenericNBTCompound prop = tc.getCompound(propKey);
+				for (String pid : prop.getAllKeys()) {
+					if (statestr.length() > 0) statestr.append(',');
+					statestr.append(pid).append('=').append(prop.getAsString(pid));
+				}
+				bs = DynmapBlockState.getStateByNameAndState(pname, statestr.toString());
+			}
+			if (bs == null) {
+				bs = DynmapBlockState.getBaseStateByName(pname);
+			}
+		}
+		return (bs != null) ? bs : DynmapBlockState.AIR;
+	}
 	
 	public GenericChunk parseChunkFromNBT(GenericNBTCompound orignbt) {
 		GenericNBTCompound nbt = orignbt;
@@ -1220,7 +1292,7 @@ public abstract class GenericMapChunkCache extends MapChunkCache {
 		int z = nbt.getInt("zPos");
 
 		// Set chunk info
-		bld.coords(x, z).chunkStatus(status).dataVersion(version);
+		bld.coords(x, z).chunkStatus(status).dataVersion(version).pdcValues(readTrackedPDCValues(nbt));
 		
         if (nbt.contains("InhabitedTime")) {
         	bld.inhabitedTicks(nbt.getLong("InhabitedTime"));
@@ -1267,23 +1339,7 @@ public abstract class GenericMapChunkCache extends MapChunkCache {
                 long[] statelist = sec.getLongArray("BlockStates");
                 palette = new DynmapBlockState[plist.size()];
                 for (int pi = 0; pi < plist.size(); pi++) {
-                    GenericNBTCompound tc = plist.getCompound(pi);
-                    String pname = tc.getString("Name");
-                    if (tc.contains("Properties")) {
-                        StringBuilder statestr = new StringBuilder();
-                        GenericNBTCompound prop = tc.getCompound("Properties");
-                        for (String pid : prop.getAllKeys()) {
-                            if (statestr.length() > 0) statestr.append(',');
-                            statestr.append(pid).append('=').append(prop.getAsString(pid));
-                        }
-                        palette[pi] = DynmapBlockState.getStateByNameAndState(pname, statestr.toString());
-                    }
-                    if (palette[pi] == null) {
-                        palette[pi] = DynmapBlockState.getBaseStateByName(pname);
-                    }
-                    if (palette[pi] == null) {
-                        palette[pi] = DynmapBlockState.AIR;
-                    }
+                    palette[pi] = resolvePaletteEntry(plist, pi);
                 }
             	int recsperblock = (4096 + statelist.length - 1) / statelist.length;
             	int bitsperblock = 64 / recsperblock;
@@ -1347,23 +1403,7 @@ public abstract class GenericMapChunkCache extends MapChunkCache {
             		GenericNBTList plist = block_states.getList("palette", GenericNBTCompound.TAG_COMPOUND);
             		palette = new DynmapBlockState[plist.size()];
             		for (int pi = 0; pi < plist.size(); pi++) {
-            			GenericNBTCompound tc = plist.getCompound(pi);
-            			String pname = tc.getString("Name");
-            			if (tc.contains("Properties")) {
-            				StringBuilder statestr = new StringBuilder();
-            				GenericNBTCompound prop = tc.getCompound("Properties");
-            				for (String pid : prop.getAllKeys()) {
-            					if (statestr.length() > 0) statestr.append(',');
-            					statestr.append(pid).append('=').append(prop.getAsString(pid));
-            				}
-            				palette[pi] = DynmapBlockState.getStateByNameAndState(pname, statestr.toString());
-            			}
-            			if (palette[pi] == null) {
-            				palette[pi] = DynmapBlockState.getBaseStateByName(pname);
-            			}
-            			if (palette[pi] == null) {
-            				palette[pi] = DynmapBlockState.AIR;
-            			}
+            			palette[pi] = resolvePaletteEntry(plist, pi);
             		}
         			GenericBitStorage db = null;
         			DataBitsPacked dbp = null;

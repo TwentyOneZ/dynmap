@@ -457,6 +457,7 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
         Map<String, Supplier<String[]>> markerSetArg = Collections.singletonMap("set", markerSetSupplier);
         Map<String, Supplier<String[]>> newSetArg = Collections.singletonMap("newset", markerSetSupplier);
         Map<String, Supplier<String[]>> fileArg = Collections.singletonMap("file", emptySupplier);
+        Map<String, Supplier<String[]>> verboseArg = Collections.singletonMap(ARG_VERBOSE, booleanSupplier);
 
         //Arguments used in commands taking a location
         Map<String, Supplier<String[]>> locationArgs = new LinkedHashMap<>();
@@ -571,13 +572,26 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
         Map<String, Supplier<String[]>> appendArgs = new LinkedHashMap<>(descArgs);
         appendArgs.put("desc", emptySupplier);
 
+        //Args for commands where status output is opt-in
+        Map<String, Supplier<String[]>> addMarkerArgs = new LinkedHashMap<>(markerArgs);
+        addMarkerArgs.putAll(verboseArg);
+
+        Map<String, Supplier<String[]>> deleteMarkerArgs = new LinkedHashMap<>(deleteArgs);
+        deleteMarkerArgs.putAll(verboseArg);
+
+        Map<String, Supplier<String[]>> addSetArgs = new LinkedHashMap<>(setArgs);
+        addSetArgs.putAll(verboseArg);
+
+        Map<String, Supplier<String[]>> deleteSetArgs = new LinkedHashMap<>(sharedArgs);
+        deleteSetArgs.putAll(verboseArg);
+
         tabCompletions = new HashMap<>();
-        tabCompletions.put("add", markerArgs);
+        tabCompletions.put("add", addMarkerArgs);
         tabCompletions.put("addicon", iconArgs);
         tabCompletions.put("addarea", areaArgs);
         tabCompletions.put("addline", shapeArgs); //No unique args
         tabCompletions.put("addcircle", circleArgs);
-        tabCompletions.put("addset", setArgs);
+        tabCompletions.put("addset", addSetArgs);
 
         tabCompletions.put("update", updateMarkerArgs);
         tabCompletions.put("updateicon", updateIconArgs);
@@ -587,12 +601,12 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
         tabCompletions.put("updateset", updateSetArgs);
         tabCompletions.put("movehere", moveHereArgs);
 
-        tabCompletions.put("delete", deleteArgs);
+        tabCompletions.put("delete", deleteMarkerArgs);
         tabCompletions.put("deleteicon", sharedArgs); //Doesn't have set: arg
         tabCompletions.put("deletearea", deleteArgs);
         tabCompletions.put("deleteline", deleteArgs);
         tabCompletions.put("deletecircle", deleteArgs);
-        tabCompletions.put("deleteset", sharedArgs); //Doesn't have set: arg
+        tabCompletions.put("deleteset", deleteSetArgs); //Doesn't have set: arg
 
         tabCompletions.put("list", markerSetArg);
         tabCompletions.put("listareas", markerSetArg);
@@ -1293,6 +1307,11 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
     private static final String ARG_GREETINGSUB = "greetingsub";
     private static final String ARG_FAREWELL = "farewell";
     private static final String ARG_FAREWELLSUB = "farewellsub";
+    private static final String ARG_VERBOSE = "verbose";
+
+    private static boolean isVerboseCommand(Map<String,String> parms) {
+        return "true".equals(parms.get(ARG_VERBOSE));
+    }
     
     
     /* Parse argument strings : handle 'attrib:value' and quoted strings */
@@ -1336,6 +1355,9 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
                     if(sb.length() > 0) {
                         rslt.put(ARG_LABEL, sb.toString());
                     }
+                }
+                else if(ARG_VERBOSE.equals(varid) && (sb.length() == 0)) {
+                    continue;
                 }
                 else {
                     rslt.put(varid, sb.toString());
@@ -1542,6 +1564,7 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
             /* Parse arguements */
             Map<String,String> parms = parseArgs(args, sender);
             if(parms == null) return true;
+            boolean verbose = isVerboseCommand(parms);
             iconid = parms.get(ARG_ICON);
             setid = parms.get(ARG_SET);
             id = parms.get(ARG_ID);
@@ -1643,7 +1666,9 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
                 if (max_zoom >= 0) {
                     m.setMaxZoom(max_zoom);
                 }
-                sender.sendMessage("Added marker id:'" + m.getMarkerID() + "' (" + m.getLabel() + ") to set '" + set.getMarkerSetID() + "'");
+                if(verbose) {
+                    sender.sendMessage("Added marker id:'" + m.getMarkerID() + "' (" + m.getLabel() + ") to set '" + set.getMarkerSetID() + "'");
+                }
             }
         }
         else {
@@ -1827,6 +1852,7 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
             /* Parse arguements */
             Map<String,String> parms = parseArgs(args, sender);
             if(parms == null) return true;
+            boolean verbose = isVerboseCommand(parms);
             id = parms.get(ARG_ID);
             label = parms.get(ARG_LABEL);
             setid = parms.get(ARG_SET);
@@ -1846,19 +1872,25 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
             if(id != null) {
                 marker = set.findMarker(id);
                 if(marker == null) {    /* No marker */
-                    sender.sendMessage("Error: marker not found - " + id);
+                    if(verbose) {
+                        sender.sendMessage("Error: marker not found - " + id);
+                    }
                     return true;
                 }
             }
             else {
                 marker = set.findMarkerByLabel(label);
                 if(marker == null) {    /* No marker */
-                    sender.sendMessage("Error: marker not found - " + label);
+                    if(verbose) {
+                        sender.sendMessage("Error: marker not found - " + label);
+                    }
                     return true;
                 }
             }
             marker.deleteMarker();
-            sender.sendMessage("Deleted marker id:" + marker.getMarkerID() + " (" + marker.getLabel() + ")");
+            if(verbose) {
+                sender.sendMessage("Deleted marker id:" + marker.getMarkerID() + " (" + marker.getLabel() + ")");
+            }
         }
         else {
             sender.sendMessage("<label> or id:<marker-id> required");
@@ -1918,6 +1950,7 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
             /* Parse arguements */
             Map<String,String> parms = parseArgs(args, sender);
             if(parms == null) return true;
+            boolean verbose = isVerboseCommand(parms);
             id = parms.get(ARG_ID);
             label = parms.get(ARG_LABEL);
             prio = parms.get(ARG_PRIO);
@@ -1985,7 +2018,9 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
                         sender.sendMessage("Invalid max zoom: " + maxzoom);
                     }
                 }
-                sender.sendMessage("Added set id:'" + set.getMarkerSetID() + "' (" + set.getMarkerSetLabel() + ")");
+                if(verbose) {
+                    sender.sendMessage("Added set id:'" + set.getMarkerSetID() + "' (" + set.getMarkerSetLabel() + ")");
+                }
             }
         }
         else {
@@ -2095,6 +2130,7 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
             /* Parse arguements */
             Map<String,String> parms = parseArgs(args, sender);
             if(parms == null) return true;
+            boolean verbose = isVerboseCommand(parms);
             id = parms.get(ARG_ID);
             label = parms.get(ARG_LABEL);
             if((id == null) && (label == null)) {
@@ -2104,7 +2140,9 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
             if(id != null) {
                 MarkerSet set = api.getMarkerSet(id);
                 if(set == null) {
-                    sender.sendMessage("Error: set does not exist - id:" + id);
+                    if(verbose) {
+                        sender.sendMessage("Error: set does not exist - id:" + id);
+                    }
                     return true;
                 }
                 set.deleteMarkerSet();
@@ -2119,12 +2157,16 @@ public class MarkerAPIImpl implements MarkerAPI, Event.Listener<DynmapWorld> {
                     }
                 }
                 if(set == null) {
-                    sender.sendMessage("Error: matching set not found");
+                    if(verbose) {
+                        sender.sendMessage("Error: matching set not found");
+                    }
                     return true;                        
                 }
                 set.deleteMarkerSet();
             }
-            sender.sendMessage("Deleted set");
+            if(verbose) {
+                sender.sendMessage("Deleted set");
+            }
         }
         else {
             sender.sendMessage("<label> or id:<set-id> required");

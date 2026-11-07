@@ -34,6 +34,7 @@ include ':bukkit-helper-121-6'
 include ':bukkit-helper-121-10'
 include ':bukkit-helper-121-11'
 include ':bukkit-helper-261-2'
+include ':bukkit-helper-262'
 include ':bukkit-helper'
 include ':dynmap-api'
 include ':DynmapCore'
@@ -85,6 +86,7 @@ project(':bukkit-helper-121-6').projectDir = "$rootDir/bukkit-helper-121-6" as F
 project(':bukkit-helper-121-10').projectDir = "$rootDir/bukkit-helper-121-10" as File
 project(':bukkit-helper-121-11').projectDir = "$rootDir/bukkit-helper-121-11" as File
 project(':bukkit-helper-261-2').projectDir = "$rootDir/bukkit-helper-261-2" as File
+project(':bukkit-helper-262').projectDir = "$rootDir/bukkit-helper-262" as File
 project(':bukkit-helper').projectDir = "$rootDir/bukkit-helper" as File
 project(':dynmap-api').projectDir = "$rootDir/dynmap-api" as File
 project(':DynmapCore').projectDir = "$rootDir/DynmapCore" as File
